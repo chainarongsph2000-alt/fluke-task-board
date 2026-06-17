@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>📅 ตารางนัดหมาย</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #f0f2f5;
+      --card: #ffffff;
+      --primary: #2AABEE;
+      --shadow: 0 2px 10px rgba(0,0,0,0.07);
+      --radius: 14px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      padding: 16px;
+      padding-top: env(safe-area-inset-top, 16px);
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #1a1a2e;
+    }
+    .header h1 span { color: var(--primary); }
+    .header .bot-badge {
+      font-size: 11px;
+      background: var(--primary);
+      color: white;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+
+    /* Date Navigator */
+    .date-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+    .date-nav .nav-btn {
+      border: none;
+      background: none;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 8px;
+      color: #666;
+    }
+    .date-nav .nav-btn:active { background: #eee; }
+    .date-nav .date-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: #1a1a2e;
+    }
+    .date-nav .today-btn {
+      font-size: 11px;
+      background: var(--primary)15;
+      color: var(--primary);
+      border: none;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Info Bar */
+    .info-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .info-box {
+      flex: 1;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .info-box .num {
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .info-box .label {
+      font-size: 10px;
+      color: #999;
+      margin-top: 2px;
+    }
+    .info-box.today .num { color: var(--primary); }
+    .info-box.upcoming .num { color: #ff6b6b; }
+    .info-box.done .num { color: #51cf66; }
+
+    /* Timeline */
+    .timeline {
+      margin-bottom: 20px;
+    }
+    .time-slot {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 4px;
+      position: relative;
+      padding-left: 0;
+    }
+    .time-slot .time-label {
+      width: 52px;
+      text-align: right;
+      font-size: 12px;
+      color: #bbb;
+      padding-top: 8px;
+      flex-shrink: 0;
+      font-weight: 500;
+    }
+    .time-line {
+      width: 2px;
+      background: #e0e0e0;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .time-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--primary);
+      position: absolute;
+      left: -4px;
+      top: 8px;
+      border: 2px solid var(--card);
+    }
+    .appointment-card {
+      flex: 1;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 8px;
+      cursor: pointer;
+      border-left: 4px solid var(--primary);
+      transition: all 0.15s;
+      animation: fadeIn 0.25s ease;
+    }
+    .appointment-card:active { transform: scale(0.98); }
+    .appointment-card.priority-high { border-left-color: #ff6b6b; }
+    .appointment-card.priority-normal { border-left-color: var(--primary); }
+    .appointment-card.priority-low { border-left-color: #51cf66; }
+    .appointment-card.done { opacity: 0.55; }
+    .appointment-card.done .appt-title { text-decoration: line-through; color: #999; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .appt-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a2e;
+      margin-bottom: 4px;
+    }
+    .appt-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      font-size: 12px;
+      color: #888;
+    }
+    .appt-meta span { display: inline-flex; align-items: center; gap: 3px; }
+
+    /* Action buttons on card */
+    .appt-actions {
+      display: none;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #eee;
+    }
+    .appointment-card.expanded .appt-actions { display: flex; }
+    .appt-actions button {
+      flex: 1;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-edit { background: #f0f2f5; color: var(--primary); }
+    .btn-done { background: #51cf6620; color: #2b8a3e; }
+    .btn-delete { background: #ff6b6b15; color: #ff6b6b; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #ccc;
+    }
+    .empty-state .icon { font-size: 40px; margin-bottom: 8px; }
+
+    /* FAB */
+    .fab {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      width: 56px;
+      height: 56px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      font-size: 26px;
+      box-shadow: 0 4px 16px rgba(42, 171, 238, 0.35);
+      cursor: pointer;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: 0.2s;
+    }
+    .fab:active { transform: scale(0.9); }
+
+    /* Sync Button */
+    .sync-btn {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      width: 48px;
+      height: 48px;
+      background: var(--card);
+      color: var(--primary);
+      border: 2px solid var(--primary);
+      border-radius: 50%;
+      font-size: 18px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sync-btn:active { transform: scale(0.9); }
+    .sync-btn.synced { border-color: #51cf66; color: #51cf66; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      justify-content: center;
+      align-items: flex-end;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: white;
+      border-radius: 20px;
+      padding: 24px;
+      width: 100%;
+      max-width: 420px;
+      animation: slideUp 0.3s ease;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(60px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .modal h2 {
+      font-size: 18px;
+      margin-bottom: 16px;
+      color: #1a1a2e;
+    }
+    .modal label {
+      display: block;
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+    .modal input, .modal select, .modal textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      font-family: inherit;
+      background: #f8f9fa;
+      transition: 0.15s;
+    }
+    .modal input:focus, .modal select:focus, .modal textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: white;
+    }
+    .modal textarea { resize: vertical; min-height: 50px; }
+    .modal .row {
+      display: flex;
+      gap: 10px;
+    }
+    .modal .row > * { flex: 1; }
+    .modal .btn-group {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .modal .btn-group button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-cancel { background: #f0f2f5; color: #666; }
+    .btn-save { background: var(--primary); color: white; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a1a2ee0;
+      color: white;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      display: none;
+      z-index: 300;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+    .toast.show { display: block; animation: fadeIn 0.2s; }
+
+    /* Filter tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tab {
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1.5px solid #e0e0e0;
+      background: var(--card);
+      color: #888;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .tab.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    .tab:active { opacity: 0.7; }
+
+    /* Connection status */
+    .connection-status {
+      text-align: center;
+      font-size: 11px;
+      color: #bbb;
+      padding: 4px;
+      margin-bottom: 4px;
+    }
+    .connection-status.connected { color: #51cf66; }
+
+    /* Telegram dark mode support */
+    body.dark {
+      --bg: #1a1a2e;
+      --card: #2a2a3e;
+    }
+    body.dark .header h1 { color: #e0e0e0; }
+    body.dark .date-nav .date-label { color: #e0e0e0; }
+    body.dark .appt-title { color: #e0e0e0; }
+    body.dark .modal { background: #2a2a3e; }
+    body.dark .modal h2 { color: #e0e0e0; }
+    body.dark .modal input, .modal select, .modal textarea {
+      background: #1a1a2e;
+      border-color: #444;
+      color: #e0e0e0;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>📅 <span>ตารางนัด</span></h1>
+    <span class="bot-badge">🤖 Bot Connected</span>
+  </div>
+
+  <div class="date-nav">
+    <button class="nav-btn" id="prevDay">◀</button>
+    <div>
+      <div class="date-label" id="dateLabel">วันนี้</div>
+    </div>
+    <button class="today-btn" id="todayBtn">วันนี้</button>
+    <button class="nav-btn" id="nextDay">▶</button>
+  </div>
+
+  <div class="connection-status" id="connStatus">⚡ เชื่อมต่อกับ Bot แล้ว</div>
+
+  <div class="tabs" id="tabContainer">
+    <button class="tab active" data-filter="all">📋 ทั้งหมด</button>
+    <button class="tab" data-filter="work">💼 งาน</button>
+    <button class="tab" data-filter="personal">👤 ส่วนตัว</button>
+    <button class="tab" data-filter="meeting">🤝 ประชุม</button>
+    <button class="tab" data-filter="other">📌 อื่นๆ</button>
+  </div>
+
+  <div class="info-bar">
+    <div class="info-box today">
+      <div class="num" id="todayCount">0</div>
+      <div class="label">วันนี้</div>
+    </div>
+    <div class="info-box upcoming">
+      <div class="num" id="upcomingCount">0</div>
+      <div class="label">กำลังมา</div>
+    </div>
+    <div class="info-box done">
+      <div class="num" id="doneCount">0</div>
+      <div class="label">เสร็จแล้ว</div>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline"></div>
+
+  <button class="fab" id="addBtn">＋</button>
+  <button class="sync-btn" id="syncBtn" title="ส่งข้อมูลไปยัง Bot">📤</button>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h2 id="modalTitle">➕ เพิ่มนัดหมาย</h2>
+
+      <label>📌 หัวข้อ</label>
+      <input type="text" id="apptTitle" placeholder="พิมพ์หัวข้อนัด..." maxlength="100" />
+
+      <div class="row">
+        <div>
+          <label>🕐 เวลาเริ่ม</label>
+          <input type="time" id="apptTime" />
+        </div>
+        <div>
+          <label>⏱ ใช้เวลา</label>
+          <select id="apptDuration">
+            <option value="30">30 นาที</option>
+            <option value="60" selected>1 ชั่วโมง</option>
+            <option value="90">1.5 ชม.</option>
+            <option value="120">2 ชม.</option>
+            <option value="180">3 ชม.</option>
+            <option value="240">ครึ่งวัน</option>
+            <option value="480">เต็มวัน</option>
+          </select>
+        </div>
+      </div>
+
+      <label>📂 หมวดหมู่</label>
+      <select id="apptCategory">
+        <option value="work">💼 งาน</option>
+        <option value="personal">👤 ส่วนตัว</option>
+        <option value="meeting">🤝 ประชุม</option>
+        <option value="other">📌 อื่นๆ</option>
+      </select>
+
+      <label>⚡ ความสำคัญ</label>
+      <select id="apptPriority">
+        <option value="normal">🟦 ปกติ</option>
+        <option value="high">🔴 สำคัญ</option>
+        <option value="low">🟢 เบาๆ</option>
+      </select>
+
+      <label>📍 สถานที่ (optional)</label>
+      <input type="text" id="apptLocation" placeholder="สถานที่นัดหมาย..." maxlength="100" />
+
+      <label>📝 รายละเอียด (optional)</label>
+      <textarea id="apptDesc" placeholder="รายละเอียดเพิ่มเติม..." maxlength="300"></textarea>
+
+      <div class="btn-group">
+        <button class="btn-cancel" id="cancelBtn">ยกเลิก</button>
+        <button class="btn-save" id="saveBtn">💾 บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===== Telegram Web App SDK =====
+    const tg = window.Telegram?.WebApp;
+    let isTelegram = false;
+    let botData = null; // data from Bot via URL
+
+    if (tg) {
+      isTelegram = true;
+      tg.expand();
+      tg.ready();
+      // Dark mode
+      if (tg.colorScheme === 'dark') {
+        document.body.classList.add('dark');
+      }
+      document.getElementById('connStatus').textContent = '✅ เชื่อมต่อ Bot แล้ว';
+      document.getElementById('connStatus').classList.add('connected');
+    } else {
+      document.getElementById('connStatus').textContent = '⚠️ ทดสอบโหมด (ไม่มี Bot)';
+    }
+
+    // ===== Parse URL params (data from Bot) =====
+    function parseURLData() {
+      const params = new URLSearchParams(window.location.search);
+      const data = params.get('data');
+      if (data) {
+        try {
+          const decoded = atob(decodeURIComponent(data));
+          botData = JSON.parse(decoded);
+          return botData;
+        } catch (e) {
+          console.warn('Cannot parse bot data', e);
+        }
+      }
+      return null;
+    }
+
+    // ===== State =====
+    let appointments = [];
+    let editingId = null;
+    let currentDate = new Date();
+    let currentFilter = 'all';
+
+    // Normalize date to YYYY-MM-DD
+    function dateKey(d) {
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    // ===== Load / Save =====
+    function loadAppointments() {
+      // Try bot data first
+      const bot = parseURLData();
+      if (bot && Array.isArray(bot.appointments) && bot.appointments.length > 0) {
+        appointments = bot.appointments;
+        saveLocal();
+        return;
+      }
+
+      // Try from parent window (for dev testing)
+      try {
+        if (window.opener && window.opener.__botAppointments) {
+          appointments = JSON.parse(JSON.stringify(window.opener.__botAppointments));
+          saveLocal();
+          return;
+        }
+      } catch(e) {}
+
+      // Fallback to localStorage
+      try {
+        const saved = localStorage.getItem('apptBoard_appointments');
+        if (saved) {
+          appointments = JSON.parse(saved);
+          return;
+        }
+      } catch(e) {}
+
+      // Sample data if nothing
+      appointments = getSampleAppointments();
+      saveLocal();
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem('apptBoard_appointments', JSON.stringify(appointments));
+      } catch(e) {}
+    }
+
+    function getSampleAppointments() {
+      const today = new Date();
+      const todayStr = dateKey(today);
+      const tom = new Date(today); tom.setDate(tom.getDate() + 1);
+      const tomStr = dateKey(tom);
+      const dayAfter = new Date(today); dayAfter.setDate(dayAfter.getDate() + 2);
+      const dayAfterStr = dateKey(dayAfter);
+
+      return [
+        { id: 's1', title: 'ตรวจรับโดรนสำรวจ', date: todayStr, time: '09:00', duration: 120, category: 'work', priority: 'high', location: 'กองช่าง', desc: 'พร้อมทีมงาน ตรวจรับโดรน', done: false },
+        { id: 's2', title: 'คุยคุณอาเจริญพร', date: todayStr, time: '12:00', duration: 60, category: 'meeting', priority: 'high', location: 'โกดัง RSM', desc: 'เรื่องสัญญาเช่า', done: false },
+        { id: 's3', title: 'รับใบเสร็จค่าเช่าบ้าน', date: todayStr, time: '18:00', duration: 30, category: 'personal', priority: 'normal', location: 'บ้าน', desc: '', done: false },
+        { id: 's4', title: 'ประชุมทีมออกแบบ', date: tomStr, time: '10:00', duration: 90, category: 'meeting', priority: 'normal', location: 'ห้องประชุม', desc: 'อาคารรับรองริมน้ำ', done: false },
+        { id: 's5', title: 'ส่งแบบ BOQ เสี่ยโกศล', date: tomStr, time: '14:00', duration: 60, category: 'work', priority: 'high', location: 'ที่ว่าการอำเภอ', desc: 'ส่งเอกสาร BOQ โกดัง', done: false },
+        { id: 's6', title: 'ออกกำลังกาย', date: dayAfterStr, time: '06:30', duration: 45, category: 'personal', priority: 'low', location: 'สวน', desc: 'วิ่ง 30 นาที', done: false },
+        { id: 's7', title: 'ทักไลน์ยืนยันนัดพ่อบ้าน', date: todayStr, time: '08:30', duration: 15, category: 'work', priority: 'normal', location: '', desc: 'ยืนยันนัดตรวจรับงาน', done: false },
+      ];
+    }
+
+    // ===== Render =====
+    function render() {
+      const timeline = document.getElementById('timeline');
+      const todayStr = dateKey(currentDate);
+      const dayAppts = appointments.filter(a => a.date === todayStr);
+
+      // Counters
+      const todayAll = dayAppts.length;
+      const upcomingAll = appointments.filter(a => {
+        if (a.done) return false;
+        return a.date > todayStr || (a.date === todayStr && a.time > '');
+      }).length;
+      const doneAll = appointments.filter(a => a.done).length;
+      document.getElementById('todayCount').textContent = todayAll;
+      document.getElementById('upcomingCount').textContent = upcomingAll;
+      document.getElementById('doneCount').textContent = doneAll;
+
+      // Date label
+      const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'];
+      const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const d = currentDate;
+      const dayName = days[d.getDay()];
+      const dateStr = `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()+543}`;
+      const isToday = dateKey(d) === dateKey(new Date());
+      document.getElementById('dateLabel').textContent = isToday ? `📌 วันนี้ (${dateStr})` : `${dayName} ${dateStr}`;
+
+      timeline.innerHTML = '';
+
+      // Filter
+      let filtered = dayAppts;
+      if (currentFilter !== 'all') {
+        filtered = filtered.filter(a => a.category === currentFilter);
+      }
+
+      // Sort by time
+      filtered.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+      if (filtered.length === 0) {
+        const icons = { all: '📅', work: '💼', personal: '👤', meeting: '🤝', other: '📌' };
+        timeline.innerHTML = `<div class="empty-state"><div class="icon">${icons[currentFilter] || '📅'}</div><div>ไม่มีนัดหมายในวันนี้</div></div>`;
+        return;
+      }
+
+      // Build timeline with 1h slots from 06:00 to 21:00
+      const timeSlots = [];
+      for (let h = 6; h <= 21; h++) {
+        timeSlots.push(String(h).padStart(2,'0') + ':00');
+      }
+
+      filtered.forEach(appt => {
+        const time = appt.time || '09:00';
+        const [h, m] = time.split(':').map(Number);
+        const endH = Math.min(23, h + Math.floor((appt.duration || 60) / 60));
+        const endM = (m + (appt.duration || 60) % 60) % 60;
+
+        const card = document.createElement('div');
+        card.className = 'time-slot';
+        card.innerHTML = `
+          <div class="time-label">${time}</div>
+          <div class="time-line" style="height: auto; min-height: 20px;">
+            <div class="time-dot" style="background: ${appt.priority === 'high' ? '#ff6b6b' : appt.priority === 'low' ? '#51cf66' : 'var(--primary)'}"></div>
+          </div>
+        `;
+
+        const cardInner = document.createElement('div');
+        cardInner.className = `appointment-card priority-${appt.priority}${appt.done ? ' done' : ''}`;
+        cardInner.setAttribute('data-id', appt.id);
+
+        const catLabels = { work: '💼', personal: '👤', meeting: '🤝', other: '📌' };
+        const catLabel = catLabels[appt.category] || '📌';
+
+        const locationHtml = appt.location ? `<span>📍 ${escapeHtml(appt.location)}</span>` : '';
+        const durationLabel = appt.duration ? `(${appt.duration >= 480 ? 'เต็มวัน' : appt.duration + ' นาที'})` : '';
+
+        cardInner.innerHTML = `
+          <div class="appt-title">${appt.done ? '✅ ' : ''}${catLabel} ${escapeHtml(appt.title)}</div>
+          <div class="appt-meta">
+            <span>🕐 ${time} ${durationLabel}</span>
+            ${locationHtml}
+            ${appt.desc ? `<span>📝 ${escapeHtml(appt.desc)}</span>` : ''}
+          </div>
+          <div class="appt-actions">
+            <button class="btn-edit" onclick="openEditModal('${appt.id}')">✏️ แก้ไข</button>
+            <button class="btn-done" onclick="toggleDone('${appt.id}')">${appt.done ? '↩️ เลิกทำ' : '✅ เสร็จ'}</button>
+            <button class="btn-delete" onclick="deleteAppt('${appt.id}')">🗑 ลบ</button>
+          </div>
+        `;
+
+        cardInner.addEventListener('click', (e) => {
+          if (e.target.tagName === 'BUTTON') return;
+          cardInner.classList.toggle('expanded');
+        });
+
+        card.appendChild(cardInner);
+        timeline.appendChild(card);
+      });
+    }
+
+    // ===== Actions =====
+    function openEditModal(id) {
+      const appt = appointments.find(a => a.id === id);
+      if (appt) openModal(appt);
+    }
+
+    function toggleDone(id) {
+      const appt = appointments.find(a => a.id === id);
+      if (appt) {
+        appt.done = !appt.done;
+        saveLocal();
+        render();
+        notify(appt.done ? '✅ ทำเครื่องหมายเสร็จแล้ว' : '↩️ ยกเลิกเครื่องหมาย');
+        if (tg) tg.HapticFeedback?.impactOccurred('light');
+      }
+    }
+
+    function deleteAppt(id) {
+      if (!confirm('ลบนัดนี้?')) return;
+      appointments = appointments.filter(a => a.id !== id);
+      saveLocal();
+      render();
+      notify('🗑 ลบนัดแล้ว');
+      if (tg) tg.HapticFeedback?.impactOccurred('medium');
+    }
+
+    // ===== Modal =====
+    function openModal(appt = null) {
+      editingId = appt?.id || null;
+      document.getElementById('modalTitle').textContent = appt ? '✏️ แก้ไขนัดหมาย' : '➕ เพิ่มนัดหมาย';
+      document.getElementById('apptTitle').value = appt?.title || '';
+      document.getElementById('apptTime').value = appt?.time || '09:00';
+      document.getElementById('apptDuration').value = appt?.duration || 60;
+      document.getElementById('apptCategory').value = appt?.category || 'work';
+      document.getElementById('apptPriority').value = appt?.priority || 'normal';
+      document.getElementById('apptLocation').value = appt?.location || '';
+      document.getElementById('apptDesc').value = appt?.desc || '';
+      document.getElementById('modalOverlay').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('open');
+      editingId = null;
+    }
+
+    // ===== Send to Bot =====
+    function sendToBot() {
+      if (tg) {
+        // Send all appointments back to bot
+        const data = JSON.stringify({
+          action: 'sync_appointments',
+          appointments: appointments,
+          date: dateKey(new Date())
+        });
+        tg.sendData(data);
+        notify('📤 ส่งข้อมูลไปยัง Bot แล้ว');
+        if (tg) tg.HapticFeedback?.notificationOccurred('success');
+        document.getElementById('syncBtn').classList.add('synced');
+        setTimeout(() => document.getElementById('syncBtn').classList.remove('synced'), 1500);
+      } else {
+        // Demo mode: show what would be sent
+        const data = JSON.stringify({
+          action: 'sync_appointments',
+          appointments: appointments,
+          date: dateKey(new Date())
+        }, null, 2);
+        alert('📤 ข้อมูลที่จะส่งให้ Bot:\n\n' + data.slice(0, 500) + '\n\n(โหมดทดสอบ - ไม่มี Bot จริง)');
+      }
+    }
+
+    // ===== Event listeners =====
+    document.getElementById('addBtn').addEventListener('click', () => {
+      // Set default time to next hour
+      const now = new Date();
+      const h = now.getHours() + 1;
+      document.getElementById('apptTime').value = String(h).padStart(2,'0') + ':00';
+      openModal();
+      if (tg) tg.HapticFeedback?.impactOccurred('light');
+    });
+
+    document.getElementById('cancelBtn').addEventListener('click', closeModal);
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const title = document.getElementById('apptTitle').value.trim();
+      if (!title) {
+        notify('⚠️ กรุณากรอกหัวข้อนัด');
+        return;
+      }
+
+      const todayStr = dateKey(currentDate);
+      const time = document.getElementById('apptTime').value || '09:00';
+      const duration = parseInt(document.getElementById('apptDuration').value);
+      const category = document.getElementById('apptCategory').value;
+      const priority = document.getElementById('apptPriority').value;
+      const location = document.getElementById('apptLocation').value.trim();
+      const desc = document.getElementById('apptDesc').value.trim();
+
+      if (editingId) {
+        const appt = appointments.find(a => a.id === editingId);
+        if (appt) {
+          appt.title = title;
+          appt.date = todayStr;
+          appt.time = time;
+          appt.duration = duration;
+          appt.category = category;
+          appt.priority = priority;
+          appt.location = location;
+          appt.desc = desc;
+        }
+      } else {
+        appointments.push({
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          title,
+          date: todayStr,
+          time,
+          duration,
+          category,
+          priority,
+          location,
+          desc,
+          done: false,
+        });
+      }
+
+      saveLocal();
+      closeModal();
+      render();
+      notify(editingId ? '✏️ อัปเดตนัดแล้ว' : '✅ เพิ่มนัดใหม่แล้ว');
+      if (tg) tg.HapticFeedback?.notificationOccurred('success');
+    });
+
+    // Close modal on overlay click
+    document.getElementById('modalOverlay').addEventListener('click', (e) => {
+      if (e.target === document.getElementById('modalOverlay')) closeModal();
+    });
+
+    // Date navigation
+    document.getElementById('prevDay').addEventListener('click', () => {
+      currentDate.setDate(currentDate.getDate() - 1);
+      render();
+    });
+    document.getElementById('nextDay').addEventListener('click', () => {
+      currentDate.setDate(currentDate.getDate() + 1);
+      render();
+    });
+    document.getElementById('todayBtn').addEventListener('click', () => {
+      currentDate = new Date();
+      render();
+    });
+
+    // Filter tabs
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentFilter = tab.dataset.filter;
+        render();
+      });
+    });
+
+    // Sync button
+    document.getElementById('syncBtn').addEventListener('click', sendToBot);
+
+    // Keyboard support
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+      if (e.key === 'ArrowLeft') { currentDate.setDate(currentDate.getDate() - 1); render(); }
+      if (e.key === 'ArrowRight') { currentDate.setDate(currentDate.getDate() + 1); render(); }
+    });
+
+    // ===== Toast =====
+    function notify(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toast._hide);
+      toast._hide = setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    // ===== Helpers =====
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ===== Init =====
+    loadAppointments();
+    render();
+  </script>
+</body>
+</html>
